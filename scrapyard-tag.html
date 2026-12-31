@@ -1,0 +1,159 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Scrapyard Tag</title>
+<style>
+:root{--bg:#14222b;--fg:#f4f1e6;--acc:#ffb020}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px ui-monospace,monospace;overflow:hidden;touch-action:none;user-select:none}
+canvas{display:block}
+#hud{position:fixed;top:10px;left:16px;right:16px;text-align:center;text-shadow:0 1px 3px #000;pointer-events:none}
+#start,#menu{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#14222bee;border:2px solid var(--acc);border-radius:10px;padding:18px;width:min(320px,82vw);max-height:80vh;overflow:auto;text-align:center}
+#menu{display:none}
+h1{margin:0 0 8px;color:var(--acc);font-size:24px}
+button{font:inherit;background:#2c4654;color:var(--fg);border:0;border-radius:6px;padding:9px 14px;margin:4px;cursor:pointer}
+button.on{background:var(--acc);color:#14222b}
+#bar{position:fixed;bottom:14px;right:16px}
+#stick{position:fixed;left:24px;bottom:24px;width:110px;height:110px;border-radius:50%;border:2px solid #fff6;display:none}
+</style></head><body>
+<div id="hud"></div>
+<div id="start"><h1>SCRAPYARD TAG</h1>
+<p>Robot infection tag. Rusty bots spread the rust. Stay clean as long as you can.</p>
+<p>Computer: WASD move, mouse look (drag), Space jump, hold Space against a wall to climb, M mods.<br>Phone: left pad moves, drag to look.<br>VR headset: push your hands off floors and walls. Pick mods before entering VR.</p>
+<button id="play">Play</button><button id="vr" hidden>Enter VR</button></div>
+<div id="menu"><h1>MODS</h1><div id="mods"></div><button id="close">Close</button></div>
+<div id="stick"></div>
+<div id="bar"><button id="mb">Mods</button><button id="jb">Jump</button></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+const $=id=>document.getElementById(id);
+const R=new THREE.WebGLRenderer({antialias:true});R.setSize(innerWidth,innerHeight);R.setPixelRatio(Math.min(devicePixelRatio,2));R.xr.enabled=true;document.body.prepend(R.domElement);
+const S=new THREE.Scene();S.background=new THREE.Color('#86b7c4');S.fog=new THREE.Fog('#86b7c4',25,70);
+const cam=new THREE.PerspectiveCamera(80,innerWidth/innerHeight,.05,200);
+const rig=new THREE.Group();rig.add(cam);S.add(rig);cam.position.y=1.4;
+S.add(new THREE.HemisphereLight('#fff','#554433',1.6));const sun=new THREE.DirectionalLight('#ffe2b0',1.4);sun.position.set(8,20,5);S.add(sun);
+const mat=c=>new THREE.MeshLambertMaterial({color:c,flatShading:true});
+const solids=[];
+function box(x,y,z,w,h,d,c,solid=true){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c));m.position.set(x,y,z);S.add(m);if(solid)solids.push(new THREE.Box3().setFromObject(m));return m}
+// map: forest, spawn stump and hat room
+box(0,-.5,0,50,1,50,'#4f7a3f');
+for(const [x,z,w,d] of [[0,-25,50,1],[0,25,50,1],[-25,0,1,50],[25,0,1,50]])box(x,3,z,w,6,d,'#2f4a33');
+function tree(x,z,h){box(x,h/2,z,1,h,1,'#6b4527');for(let i=0;i<3;i++){const c=new THREE.Mesh(new THREE.ConeGeometry(2.3-i*.5,2,7),mat(i%2?'#2f6b3a':'#3c7f44'));c.position.set(x,h+.6+i*1.1,z);S.add(c)}
+ box(x+1,h*.45,z,1.4,.25,1,'#7d5430');box(x-.9,h*.75,z,1.2,.25,1,'#7d5430')}
+for(let i=0;i<46;i++){const x=((i*17.3)%44)-22,z=((i*29.7)%44)-22;if(z>3&&x>-9&&x<16)continue;if(Math.hypot(x,z)<4)continue;tree(x,z,3+i%4)}
+for(const [x,z,s] of [[-6,-3,1.2],[7,-8,1.8],[-13,6,1.5],[14,-15,1],[0,-12,2.2]])box(x,s/2,z,s*1.4,s,s,'#7b8076');
+// spawn stump: ring of bark posts, doors to the forest and to the hat room
+for(let i=0;i<32;i++){const a=i/32*Math.PI*2,x=Math.cos(a)*4.2,z=Math.sin(a)*4.2;if((z<0&&Math.abs(x)<1.5)||(x>0&&Math.abs(z)<1.5))continue;box(x,1.75,12+z,.9,3.5+(i*7%3)*.3,.9,i%2?'#6b4527':'#7d5430')}
+const floor=new THREE.Mesh(new THREE.CircleGeometry(4.2,24),mat('#c79a62'));floor.rotation.x=-Math.PI/2;floor.position.set(0,.02,12);S.add(floor);
+// hat room
+box(8.6,1.6,8.6,9,3.2,.4,'#8a5f3b');box(8.6,1.6,15.4,9,3.2,.4,'#8a5f3b');box(13,1.6,12,.4,3.2,7.2,'#8a5f3b');box(8.6,3.4,12,9,.3,7.2,'#4a3222',false);
+box(8.6,.03,12,9,.04,6.6,'#7a2f45',false);
+function sign(text,x,y,z,ry=0){const c=document.createElement('canvas');c.width=512;c.height=256;const g=c.getContext('2d');g.fillStyle='#14222b';g.fillRect(0,0,512,256);g.fillStyle='#ffb020';g.font='bold 40px monospace';g.textAlign='center';text.split('\n').forEach((t,i)=>g.fillText(t,256,60+i*55));const m=new THREE.Mesh(new THREE.PlaneGeometry(4,2),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c)}));m.position.set(x,y,z);m.rotation.y=ry;S.add(m)}
+sign('SCRAPYARD TAG\nDon\'t get rusty!\nOpen MODS to mess\naround',0,2.6,15.6,Math.PI);
+// robots
+const RUST='#b4521f',CLEAN=['#38c6d9','#9be15d','#f06ca8','#b79bff','#ffe05c'];
+function robot(c){const g=new THREE.Group(),m=mat(c);const add=(geo,mt,x,y,z)=>{const o=new THREE.Mesh(geo,mt);o.position.set(x,y,z);g.add(o);return o};
+add(new THREE.BoxGeometry(.8,.7,.55),m,0,.75,0);add(new THREE.BoxGeometry(.6,.42,.45),m,0,1.38,0);add(new THREE.BoxGeometry(.46,.16,.05),mat('#10181d'),0,1.4,.24);
+for(const s of[-1,1]){add(new THREE.SphereGeometry(.05),new THREE.MeshBasicMaterial({color:'#fff'}),s*.11,1.4,.27);add(new THREE.CylinderGeometry(.08,.08,.7),mat('#667'),s*.52,.7,0).rotation.z=s*.3;add(new THREE.BoxGeometry(.22,.22,.22),m,s*.64,.32,0);add(new THREE.CylinderGeometry(.11,.14,.4),mat('#445'),s*.22,.2,0)}
+add(new THREE.CylinderGeometry(.02,.02,.3),m,0,1.72,0);add(new THREE.SphereGeometry(.07),m,0,1.9,0);g.userData.m=m;S.add(g);return g}
+const bots=CLEAN.concat('#ff8a5c').map((c,i)=>({g:robot(c),c,it:false,v:new THREE.Vector3(),vy:0,w:i}));
+let playing=false,me={it:false},t0=0,best=0,over=0,immune=0;
+function paint(b,it){b.it=it;b.g.userData.m.color.set(it?RUST:b.c)}
+function reset(){bots.forEach((b,i)=>{b.g.position.set(-15+i*6,0,-19);paint(b,i==0)});me.it=false;rig.position.set(0,0,12);yaw=0;pitch=0;vel.set(0,0,0);t0=performance.now();over=0;immune=3}
+// hands (VR)
+const hands=[0,1].map(i=>{const c=R.xr.getControllerGrip(i);const h=new THREE.Mesh(new THREE.BoxGeometry(.11,.11,.14),mat('#38c6d9'));c.add(h);rig.add(c);return{c,last:new THREE.Vector3(),touch:false}});
+// mods
+const mods={Fly:false,'Super speed':false,'Moon jump':false,'Low gravity':false,'Long arms':true,'Freeze bots':false,'Third person':false};
+for(const k in mods){const b=document.createElement('button');b.textContent=k;b.className=mods[k]?'on':'';b.onclick=()=>{mods[k]=!mods[k];b.className=mods[k]?'on':''};$('mods').append(b)}
+S.add(cam.parent);const arms=[-1,1].map(s=>{const g=new THREE.Group(),m=mat('#38c6d9');const a=new THREE.Mesh(new THREE.CylinderGeometry(.06,.08,1,8),m);a.rotation.x=-Math.PI/2;a.position.z=-.5;const h=new THREE.Mesh(new THREE.BoxGeometry(.2,.16,.24),m);h.position.z=-1.05;g.add(a,h);g.position.set(s*.42,-.42,-.1);g.userData={m,s,a,h};cam.add(g);return g});
+const self=robot('#38c6d9');self.visible=false;
+// hats
+const part=(g,geo,c,x,y,z)=>{const o=new THREE.Mesh(geo,mat(c));o.position.set(x,y,z);g.add(o);return o};
+const Cy=(a,b,h,n=16)=>new THREE.CylinderGeometry(a,b,h,n),Bx=(w,h,d)=>new THREE.BoxGeometry(w,h,d),Sp=r=>new THREE.SphereGeometry(r,10,8),Co=(r,h)=>new THREE.ConeGeometry(r,h,12),To=(r,t)=>new THREE.TorusGeometry(r,t,8,20);
+const HATS=[
+['Top hat',g=>{part(g,Cy(.36,.36,.05),'#222',0,0,0);part(g,Cy(.23,.23,.42),'#222',0,.23,0);part(g,Cy(.24,.24,.09),'#c33',0,.1,0)}],
+['Crown',g=>{part(g,Cy(.28,.28,.14),'#f5c518',0,.07,0);for(let i=0;i<6;i++)part(g,Co(.07,.18),'#f5c518',Math.cos(i)*.23,.22,Math.sin(i)*.23)}],
+['Party cone',g=>{part(g,Co(.22,.5),'#e64fa0',0,.25,0);part(g,Sp(.07),'#fff',0,.52,0)}],
+['Propeller cap',g=>{part(g,Cy(.18,.31,.17),'#2f7de1',0,.08,0);part(g,Cy(.02,.02,.14),'#999',0,.22,0);part(g,Bx(.55,.03,.08),'#ffd23f',0,.3,0)}],
+['Mushroom',g=>{part(g,Cy(.16,.16,.14),'#f1e6cf',0,.07,0);part(g,Co(.46,.3),'#d93a2b',0,.28,0);for(const x of[-.18,.18])part(g,Sp(.06),'#fff',x,.28,.17)}],
+['Halo',g=>{part(g,To(.26,.04),'#ffe978',0,.3,0).rotation.x=Math.PI/2}],
+['Pot helmet',g=>{part(g,Cy(.3,.33,.28),'#aab4bb',0,.14,0);part(g,Bx(.38,.06,.08),'#333',.45,.17,0)}],
+['Chef hat',g=>{part(g,Cy(.24,.24,.22),'#fff',0,.11,0);part(g,Sp(.31),'#fff',0,.34,0)}],
+['Cactus',g=>{part(g,Cy(.11,.11,.46),'#3f9b4f',0,.23,0);part(g,Bx(.34,.09,.09),'#3f9b4f',0,.25,0);part(g,Sp(.06),'#f66',0,.5,0)}],
+['Antlers',g=>{for(const s of[-1,1]){part(g,Bx(.06,.42,.06),'#c9a57b',s*.22,.2,0).rotation.z=-s*.4;part(g,Bx(.24,.05,.05),'#c9a57b',s*.38,.26,0)}}]];
+function wear(bot,i){if(bot.hat)bot.remove(bot.hat);bot.hat=new THREE.Group();if(i>=0)HATS[i][1](bot.hat);bot.hat.position.y=1.61;bot.add(bot.hat)}
+function label(text,x,y,z,ry){const c=document.createElement('canvas');c.width=256;c.height=64;const g=c.getContext('2d');g.fillStyle='#14222b';g.fillRect(0,0,256,64);g.fillStyle='#fff';g.font='bold 26px monospace';g.textAlign='center';g.fillText(text,128,41);const m=new THREE.Mesh(new THREE.PlaneGeometry(.9,.22),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c)}));m.position.set(x,y,z);m.rotation.y=ry;S.add(m)}
+const stands=HATS.map(([name],i)=>{const x=6+(i%5)*1.4,north=i<5,z=north?9.4:14.6;box(x,.4,z,.6,.8,.6,'#d9c9a3');const g=new THREE.Group();HATS[i][1](g);g.position.set(x,.85,z);S.add(g);label(name,x,1.7,north?8.82:15.18,north?0:Math.PI);return{x,z,i,g}});
+label('HAT ROOM',4.3,2.9,12,-Math.PI/2);
+let myHat=-1;try{const v=localStorage.getItem('hat');if(v!==null)myHat=+v}catch{}
+const model=robot('#38c6d9');model.position.set(11.8,0,12);model.rotation.y=-Math.PI/2;wear(model,myHat);wear(self,myHat);
+bots.forEach((b,i)=>wear(b.g,(i*3+1)%HATS.length));
+const safe=p=>(Math.hypot(p.x,p.z-12)<4.4)||(p.x>3.5&&p.x<13&&p.z>8.6&&p.z<15.4);
+const keys={},vel=new THREE.Vector3();let yaw=0,pitch=0,joy=[0,0],jid=null,lid=null,lx=0,ly=0,jumpHeld=false;
+const toggle=()=>$('menu').style.display=$('menu').style.display=='block'?'none':'block';
+$('mb').onclick=toggle;$('close').onclick=toggle;
+addEventListener('keydown',e=>{keys[e.code]=1;if(e.code=='KeyM')toggle();if(e.code=='Space')e.preventDefault()});
+addEventListener('keyup',e=>keys[e.code]=0);
+$('jb').onpointerdown=()=>jumpHeld=true;addEventListener('pointerup',()=>jumpHeld=false);
+if(matchMedia('(pointer:coarse)').matches)$('stick').style.display='block';
+$('stick').onpointerdown=e=>jid=e.pointerId;
+R.domElement.onpointerdown=e=>{lid=e.pointerId;lx=e.clientX;ly=e.clientY};
+addEventListener('pointermove',e=>{if(e.pointerId===jid){const r=$('stick').getBoundingClientRect();joy=[(e.clientX-r.x-55)/55,(e.clientY-r.y-55)/55].map(v=>Math.max(-1,Math.min(1,v)))}else if(e.pointerId===lid){yaw-=(e.clientX-lx)*.005;pitch=Math.max(-1.4,Math.min(1.4,pitch-(e.clientY-ly)*.005));lx=e.clientX;ly=e.clientY}});
+const up=e=>{if(e.pointerId===jid){jid=null;joy=[0,0]}if(e.pointerId===lid)lid=null};addEventListener('pointerup',up);addEventListener('pointercancel',up);
+$('play').onclick=()=>{$('start').style.display='none';playing=true;reset()};
+navigator.xr?.isSessionSupported('immersive-vr').then(ok=>{if(ok)$('vr').hidden=false}).catch(()=>{});
+$('vr').onclick=async()=>{try{const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});R.xr.setReferenceSpaceType('local-floor');await R.xr.setSession(s);$('play').onclick();cam.position.set(0,0,0)}catch(e){$('vr').textContent='VR blocked here'}};
+// collide a body (feet at p) with solids
+function collide(p,v,r,h){let ground=false,wall=false;for(const b of solids){if(p.x+r<=b.min.x||p.x-r>=b.max.x||p.z+r<=b.min.z||p.z-r>=b.max.z||p.y+h<=b.min.y||p.y>=b.max.y)continue;
+const o=[[b.max.y-p.y,'y',1],[p.y+h-b.min.y,'y',-1],[b.max.x-(p.x-r),'x',1],[p.x+r-b.min.x,'x',-1],[b.max.z-(p.z-r),'z',1],[p.z+r-b.min.z,'z',-1]].sort((a,c)=>a[0]-c[0])[0];
+p[o[1]]+=o[0]*o[2];if(o[1]=='y'){if(o[2]>0)ground=true;if(v)v.y=0}else wall=true}return{ground,wall}}
+let grounded=false,onWall=false,last=performance.now();
+const tmp=new THREE.Vector3(),head=new THREE.Vector3();
+R.setAnimationLoop(now=>{const dt=Math.min((now-last)/1000,.05);last=now;
+const xr=R.xr.isPresenting,sp=mods['Super speed']?11:5.5;
+if(playing){
+ if(xr){rig.updateMatrixWorld(true);let n=0;const push=new THREE.Vector3();
+  for(const h of hands){h.c.getWorldPosition(tmp);if(mods['Long arms']){cam.getWorldPosition(head);tmp.sub(head).multiplyScalar(1.5).add(head)}
+   const touch=solids.some(b=>b.distanceToPoint(tmp)<.1);const local=tmp.clone().sub(rig.position);
+   if(touch&&h.touch){push.add(h.last.clone().sub(local));n++}h.last.copy(local);h.touch=touch}
+  if(n){push.divideScalar(n);rig.position.add(push);vel.copy(push).divideScalar(dt).clampLength(0,sp*1.6)}
+  else{vel.y-=(mods['Low gravity']?3:9.8)*dt;rig.position.addScaledVector(vel,dt);if(grounded)vel.multiplyScalar(.9)}
+ }else{
+  let f=(keys.KeyW?1:0)-(keys.KeyS?1:0)-joy[1],s=(keys.KeyD?1:0)-(keys.KeyA?1:0)+joy[0];const l=Math.max(1,Math.hypot(f,s));f/=l;s/=l;
+  vel.x=(-Math.sin(yaw)*f+Math.cos(yaw)*s)*sp;vel.z=(-Math.cos(yaw)*f-Math.sin(yaw)*s)*sp;
+  const j=keys.Space||jumpHeld;
+  if(mods.Fly)vel.y=j?5:(keys.ShiftLeft?-5:0);
+  else{vel.y-=(mods['Low gravity']?4:14)*dt;if(j&&grounded)vel.y=mods['Moon jump']?11:6;if(j&&onWall)vel.y=3.5}
+  rig.position.addScaledVector(vel,dt);
+  rig.rotation.y=yaw;cam.rotation.set(pitch,0,0);
+ }
+ ({ground:grounded,wall:onWall}=collide(rig.position,vel,.35,1.4));
+ if(rig.position.y<-5)rig.position.set(0,2,12);
+ immune-=dt;const p=rig.position;
+ for(const b of bots){const q=b.g.position;
+  if(!mods['Freeze bots']){
+   let target=null,d=1e9;
+   for(const o of bots.map(x=>({p:x.g.position,it:x.it})).concat({p,it:me.it})){const k=o.p.distanceTo(q);if(o.it!=b.it&&k<d){d=k;target=o.p}}
+   if(target){tmp.subVectors(target,q);tmp.y=0;tmp.normalize();if(!b.it){tmp.negate();if(d>12)tmp.set(Math.sin(now/1500+b.w),0,Math.cos(now/1900+b.w));
+      if(Math.abs(q.x)>21||Math.abs(q.z)>21)tmp.set(-q.x,0,-q.z).normalize().applyAxisAngle(THREE.Object3D.DEFAULT_UP,1)}
+    b.v.lerp(tmp.multiplyScalar(b.it?4.3:3.8),.08);b.g.rotation.y=Math.atan2(b.v.x,b.v.z)}
+   b.vy-=14*dt;q.x+=b.v.x*dt;q.z+=b.v.z*dt;q.y+=b.vy*dt;
+   const c=collide(q,null,.4,1.5);if(c.ground)b.vy=0;if(c.wall)b.vy=4}
+  const touching=Math.hypot(q.x-p.x,q.z-p.z)<(mods['Long arms']?1.9:.9)&&Math.abs(q.y-p.y)<1.6;
+  const caught=Math.hypot(q.x-p.x,q.z-p.z)<.9&&Math.abs(q.y-p.y)<1.3;
+  if(!safe(p)&&caught&&b.it&&!me.it&&immune<0){me.it=true;best=Math.max(best,(now-t0)/1000)}
+  if(!safe(p)&&touching&&me.it&&!b.it)paint(b,true);
+  for(const o of bots)if(b.it&&!o.it&&o.g.position.distanceTo(q)<.9)paint(o,true)}
+ for(const h of stands){h.g.rotation.y=now/900;if(Math.hypot(h.x-p.x,h.z-p.z)<.9&&myHat!=h.i){myHat=h.i;wear(self,myHat);wear(model,myHat);try{localStorage.setItem('hat',myHat)}catch{}}}
+ const clean=bots.filter(b=>!b.it).length+(me.it?0:1);
+ if(!clean&&!over)over=now;if(over&&now-over>3000)reset();
+ $('hud').textContent=over?'Everyone rusted! New round...':(me.it?'You are RUSTY. Tag the clean bots!':'CLEAN '+((now-t0)/1000).toFixed(0)+'s')+'  |  clean left: '+clean+(best?'  |  best '+best.toFixed(0)+'s':'');
+}
+hands.forEach(h=>h.c.children[0].material.color.set(me.it?RUST:'#38c6d9'));
+self.userData.m.color.set(me.it?RUST:'#38c6d9');self.visible=mods['Third person']&&!xr;self.position.copy(rig.position);self.rotation.y=yaw+Math.PI;
+let swing=Math.hypot(vel.x,vel.z)>.5?Math.sin(now/110):0;
+for(const g of arms){const{m,s:side,a,h}=g.userData,len=mods['Long arms']?1.5:.7;g.visible=!xr&&!mods['Third person'];m.color.set(me.it?RUST:'#38c6d9');a.scale.y=len;a.position.z=-len/2;h.position.z=-len-.05;g.rotation.set(-.08+swing*side*.3+(onWall&&(keys.Space||jumpHeld)?.7+Math.sin(now/90)*side*.3:0),side*.06,0)}
+if(xr&&mods['Long arms']){rig.updateMatrixWorld(true);cam.getWorldPosition(head);for(const h of hands){h.c.getWorldPosition(tmp);tmp.sub(head).multiplyScalar(1.5).add(head);h.c.worldToLocal(tmp);h.c.children[0].position.copy(tmp)}}else hands.forEach(h=>h.c.children[0].position.set(0,0,0));
+if(!xr)cam.position.set(0,self.visible?2.2:1.4,self.visible?3.2:0);
+R.render(S,cam)});
+addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();R.setSize(innerWidth,innerHeight)});
+</script></body></html>
