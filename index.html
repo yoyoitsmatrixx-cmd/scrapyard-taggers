@@ -17,7 +17,7 @@ button.on{background:var(--acc);color:#14222b}
 <div id="hud"></div>
 <div id="start"><h1>SCRAPYARD TAG</h1>
 <p>Robot infection tag. Rusty bots spread the rust. Stay clean as long as you can.</p>
-<p>Computer: WASD move, mouse look (drag), Space jump, hold Space against a wall to climb, M mods.<br>Phone: left pad moves, drag to look.<br>VR headset: push your hands off floors and walls. Pick mods before entering VR.</p>
+<p>Computer: WASD move, mouse look (drag), Space jump, hold Space against a wall to climb, M mods.<br>Phone: left pad moves, drag to look.<br>VR headset: push your hands off floors and walls. Pick mods before entering VR. In VR, push a thumbstick down to get shorter or up to get taller.</p>
 <button id="play">Play</button><button id="vr" hidden>Enter VR</button></div>
 <div id="menu"><h1>MODS</h1><div id="mods"></div><button id="close">Close</button></div>
 <div id="stick"></div>
@@ -116,7 +116,13 @@ function handStep(h,w){const r=.08;
  return h.anchor?h.anchor.clone().sub(w):null}
 const vrArms=hands.map(()=>{const a=new THREE.Mesh(new THREE.CylinderGeometry(.04,.05,1,8),mat('#38c6d9'));a.visible=false;S.add(a);return a});
 const feet=new THREE.Vector3();
-function vrMove(dt,sp){rig.updateMatrixWorld(true);cam.getWorldPosition(head);let n=0;const push=new THREE.Vector3();
+let size=.7;try{size=+localStorage.getItem('size')||.7}catch{}
+R.xr.addEventListener('sessionend',()=>{rig.scale.setScalar(1);cam.position.set(0,1.4,0)});
+function vrMove(dt,sp){
+ // either thumbstick: up = taller, down = shorter
+ for(const i of R.xr.getSession()?.inputSources||[]){const y=i.gamepad?.axes[3]||0;if(Math.abs(y)>.5){size=Math.max(.4,Math.min(1.1,size-y*dt*.4));try{localStorage.setItem('size',size)}catch{}}}
+ rig.scale.setScalar(size);
+rig.updateMatrixWorld(true);cam.getWorldPosition(head);let n=0;const push=new THREE.Vector3();
  for(const h of hands){h.c.getWorldPosition(tmp);if(mods['Long arms'])tmp.sub(head).multiplyScalar(1.35).add(head);const c=handStep(h,tmp);if(c){push.add(c);n++}}
  if(n){push.divideScalar(n).clampLength(0,.3);rig.position.add(push);vel.lerp(push.clone().divideScalar(dt||.011),.35).clampLength(0,sp*1.3)}
  else{vel.y-=(mods['Low gravity']?3:9.8)*dt;rig.position.addScaledVector(vel,dt);if(grounded)vel.multiplyScalar(.8)}
