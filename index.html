@@ -1,182 +1,403 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
-<title>Scrapyard Tag</title>
-<style>
-:root{--bg:#14222b;--fg:#f4f1e6;--acc:#ffb020}
-body{margin:0;background:var(--bg);color:var(--fg);font:14px ui-monospace,monospace;overflow:hidden;touch-action:none;user-select:none}
-canvas{display:block}
-#hud{position:fixed;top:10px;left:16px;right:16px;text-align:center;text-shadow:0 1px 3px #000;pointer-events:none}
-#start,#menu{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#14222bee;border:2px solid var(--acc);border-radius:10px;padding:18px;width:min(320px,82vw);max-height:80vh;overflow:auto;text-align:center}
-#menu{display:none}
-h1{margin:0 0 8px;color:var(--acc);font-size:24px}
-button{font:inherit;background:#2c4654;color:var(--fg);border:0;border-radius:6px;padding:9px 14px;margin:4px;cursor:pointer}
-button.on{background:var(--acc);color:#14222b}
-#bar{position:fixed;bottom:14px;right:16px}
-#stick{position:fixed;left:24px;bottom:24px;width:110px;height:110px;border-radius:50%;border:2px solid #fff6;display:none}
-</style></head><body>
-<div id="hud"></div>
-<div id="start"><h1>SCRAPYARD TAG</h1>
-<p>Robot infection tag. Rusty bots spread the rust. Stay clean as long as you can.</p>
-<p>Computer: WASD move, mouse look (drag), Space jump, hold Space against a wall to climb, M mods.<br>Phone: left pad moves, drag to look.<br>VR headset: push your hands off floors and walls. Pick mods before entering VR. In VR, push a thumbstick down to get shorter or up to get taller.</p>
-<button id="play">Play</button><button id="vr" hidden>Enter VR</button></div>
-<div id="menu"><h1>MODS</h1><div id="mods"></div><button id="close">Close</button></div>
-<div id="stick"></div>
-<div id="bar"><button id="mb">Mods</button><button id="jb">Jump</button></div>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
-<script type="module">
-import * as THREE from 'three';
-const $=id=>document.getElementById(id);
-const R=new THREE.WebGLRenderer({antialias:true});R.setSize(innerWidth,innerHeight);R.setPixelRatio(Math.min(devicePixelRatio,2));R.xr.enabled=true;document.body.prepend(R.domElement);
-const S=new THREE.Scene();S.background=new THREE.Color('#86b7c4');S.fog=new THREE.Fog('#86b7c4',25,70);
-const cam=new THREE.PerspectiveCamera(80,innerWidth/innerHeight,.05,200);
-const rig=new THREE.Group();rig.add(cam);S.add(rig);cam.position.y=1.4;
-S.add(new THREE.HemisphereLight('#fff','#554433',1.6));const sun=new THREE.DirectionalLight('#ffe2b0',1.4);sun.position.set(8,20,5);S.add(sun);
-const mat=c=>new THREE.MeshLambertMaterial({color:c,flatShading:true});
-const solids=[];
-function box(x,y,z,w,h,d,c,solid=true){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c));m.position.set(x,y,z);S.add(m);if(solid)solids.push(new THREE.Box3().setFromObject(m));return m}
-// map: forest, spawn stump and hat room
-box(0,-.5,0,50,1,50,'#4f7a3f');
-for(const [x,z,w,d] of [[0,-25,50,1],[0,25,50,1],[-25,0,1,50],[25,0,1,50]])box(x,3,z,w,6,d,'#2f4a33');
-function tree(x,z,h){box(x,h/2,z,1,h,1,'#6b4527');for(let i=0;i<3;i++){const c=new THREE.Mesh(new THREE.ConeGeometry(2.3-i*.5,2,7),mat(i%2?'#2f6b3a':'#3c7f44'));c.position.set(x,h+.6+i*1.1,z);S.add(c)}
- box(x+1,h*.45,z,1.4,.25,1,'#7d5430');box(x-.9,h*.75,z,1.2,.25,1,'#7d5430')}
-for(let i=0;i<46;i++){const x=((i*17.3)%44)-22,z=((i*29.7)%44)-22;if(z>3&&x>-9&&x<16)continue;if(Math.hypot(x,z)<4)continue;tree(x,z,3+i%4)}
-for(const [x,z,s] of [[-6,-3,1.2],[7,-8,1.8],[-13,6,1.5],[14,-15,1],[0,-12,2.2]])box(x,s/2,z,s*1.4,s,s,'#7b8076');
-// spawn stump: ring of bark posts, doors to the forest and to the hat room
-for(let i=0;i<32;i++){const a=i/32*Math.PI*2,x=Math.cos(a)*4.2,z=Math.sin(a)*4.2;if((z<0&&Math.abs(x)<1.5)||(x>0&&Math.abs(z)<1.5))continue;box(x,1.75,12+z,.9,3.5+(i*7%3)*.3,.9,i%2?'#6b4527':'#7d5430')}
-const floor=new THREE.Mesh(new THREE.CircleGeometry(4.2,24),mat('#c79a62'));floor.rotation.x=-Math.PI/2;floor.position.set(0,.02,12);S.add(floor);
-// hat room
-box(8.6,1.6,8.6,9,3.2,.4,'#8a5f3b');box(8.6,1.6,15.4,9,3.2,.4,'#8a5f3b');box(13,1.6,12,.4,3.2,7.2,'#8a5f3b');box(8.6,3.4,12,9,.3,7.2,'#4a3222',false);
-box(8.6,.03,12,9,.04,6.6,'#7a2f45',false);
-function sign(text,x,y,z,ry=0){const c=document.createElement('canvas');c.width=512;c.height=256;const g=c.getContext('2d');g.fillStyle='#14222b';g.fillRect(0,0,512,256);g.fillStyle='#ffb020';g.font='bold 40px monospace';g.textAlign='center';text.split('\n').forEach((t,i)=>g.fillText(t,256,60+i*55));const m=new THREE.Mesh(new THREE.PlaneGeometry(4,2),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c)}));m.position.set(x,y,z);m.rotation.y=ry;S.add(m)}
-sign('SCRAPYARD TAG\nDon\'t get rusty!\nOpen MODS to mess\naround',0,2.6,15.6,Math.PI);
-// robots
-const RUST='#b4521f',CLEAN=['#38c6d9','#9be15d','#f06ca8','#b79bff','#ffe05c'];
-function robot(c){const g=new THREE.Group(),m=mat(c);const add=(geo,mt,x,y,z)=>{const o=new THREE.Mesh(geo,mt);o.position.set(x,y,z);g.add(o);return o};
-add(new THREE.BoxGeometry(.8,.7,.55),m,0,.75,0);add(new THREE.BoxGeometry(.6,.42,.45),m,0,1.38,0);add(new THREE.BoxGeometry(.46,.16,.05),mat('#10181d'),0,1.4,.24);
-for(const s of[-1,1]){add(new THREE.SphereGeometry(.05),new THREE.MeshBasicMaterial({color:'#fff'}),s*.11,1.4,.27);add(new THREE.CylinderGeometry(.08,.08,.7),mat('#667'),s*.52,.7,0).rotation.z=s*.3;add(new THREE.BoxGeometry(.22,.22,.22),m,s*.64,.32,0);add(new THREE.CylinderGeometry(.11,.14,.4),mat('#445'),s*.22,.2,0)}
-add(new THREE.CylinderGeometry(.02,.02,.3),m,0,1.72,0);add(new THREE.SphereGeometry(.07),m,0,1.9,0);g.userData.m=m;S.add(g);return g}
-const bots=CLEAN.concat('#ff8a5c').map((c,i)=>({g:robot(c),c,it:false,v:new THREE.Vector3(),vy:0,w:i}));
-let playing=false,me={it:false},t0=0,best=0,over=0,immune=0;
-function paint(b,it){b.it=it;b.g.userData.m.color.set(it?RUST:b.c)}
-function reset(){bots.forEach((b,i)=>{b.g.position.set(-15+i*6,0,-19);paint(b,i==0)});me.it=false;rig.position.set(0,0,12);yaw=0;pitch=0;vel.set(0,0,0);t0=performance.now();over=0;immune=3}
-// hands (VR)
-const hands=[0,1].map(i=>{const c=R.xr.getControllerGrip(i);const h=new THREE.Mesh(new THREE.BoxGeometry(.11,.11,.14),mat('#38c6d9'));c.add(h);rig.add(c);return{c,anchor:null,n:new THREE.Vector3()}});
-// mods
-const mods={Fly:false,'Super speed':false,'Moon jump':false,'Low gravity':false,'Long arms':true,'Freeze bots':false,'Third person':false};
-for(const k in mods){const b=document.createElement('button');b.textContent=k;b.className=mods[k]?'on':'';b.onclick=()=>{mods[k]=!mods[k];b.className=mods[k]?'on':''};$('mods').append(b)}
-S.add(cam.parent);const arms=[-1,1].map(s=>{const g=new THREE.Group(),m=mat('#38c6d9');const a=new THREE.Mesh(new THREE.CylinderGeometry(.06,.08,1,8),m);a.rotation.x=-Math.PI/2;a.position.z=-.5;const h=new THREE.Mesh(new THREE.BoxGeometry(.2,.16,.24),m);h.position.z=-1.05;g.add(a,h);g.position.set(s*.42,-.42,-.1);g.userData={m,s,a,h};cam.add(g);return g});
-const self=robot('#38c6d9');self.visible=false;
-// hats
-const part=(g,geo,c,x,y,z)=>{const o=new THREE.Mesh(geo,mat(c));o.position.set(x,y,z);g.add(o);return o};
-const Cy=(a,b,h,n=16)=>new THREE.CylinderGeometry(a,b,h,n),Bx=(w,h,d)=>new THREE.BoxGeometry(w,h,d),Sp=r=>new THREE.SphereGeometry(r,10,8),Co=(r,h)=>new THREE.ConeGeometry(r,h,12),To=(r,t)=>new THREE.TorusGeometry(r,t,8,20);
-const HATS=[
-['Top hat',g=>{part(g,Cy(.36,.36,.05),'#222',0,0,0);part(g,Cy(.23,.23,.42),'#222',0,.23,0);part(g,Cy(.24,.24,.09),'#c33',0,.1,0)}],
-['Crown',g=>{part(g,Cy(.28,.28,.14),'#f5c518',0,.07,0);for(let i=0;i<6;i++)part(g,Co(.07,.18),'#f5c518',Math.cos(i)*.23,.22,Math.sin(i)*.23)}],
-['Party cone',g=>{part(g,Co(.22,.5),'#e64fa0',0,.25,0);part(g,Sp(.07),'#fff',0,.52,0)}],
-['Propeller cap',g=>{part(g,Cy(.18,.31,.17),'#2f7de1',0,.08,0);part(g,Cy(.02,.02,.14),'#999',0,.22,0);part(g,Bx(.55,.03,.08),'#ffd23f',0,.3,0)}],
-['Mushroom',g=>{part(g,Cy(.16,.16,.14),'#f1e6cf',0,.07,0);part(g,Co(.46,.3),'#d93a2b',0,.28,0);for(const x of[-.18,.18])part(g,Sp(.06),'#fff',x,.28,.17)}],
-['Halo',g=>{part(g,To(.26,.04),'#ffe978',0,.3,0).rotation.x=Math.PI/2}],
-['Pot helmet',g=>{part(g,Cy(.3,.33,.28),'#aab4bb',0,.14,0);part(g,Bx(.38,.06,.08),'#333',.45,.17,0)}],
-['Chef hat',g=>{part(g,Cy(.24,.24,.22),'#fff',0,.11,0);part(g,Sp(.31),'#fff',0,.34,0)}],
-['Cactus',g=>{part(g,Cy(.11,.11,.46),'#3f9b4f',0,.23,0);part(g,Bx(.34,.09,.09),'#3f9b4f',0,.25,0);part(g,Sp(.06),'#f66',0,.5,0)}],
-['Antlers',g=>{for(const s of[-1,1]){part(g,Bx(.06,.42,.06),'#c9a57b',s*.22,.2,0).rotation.z=-s*.4;part(g,Bx(.24,.05,.05),'#c9a57b',s*.38,.26,0)}}]];
-function wear(bot,i){if(bot.hat)bot.remove(bot.hat);bot.hat=new THREE.Group();if(i>=0)HATS[i][1](bot.hat);bot.hat.position.y=1.61;bot.add(bot.hat)}
-function label(text,x,y,z,ry){const c=document.createElement('canvas');c.width=256;c.height=64;const g=c.getContext('2d');g.fillStyle='#14222b';g.fillRect(0,0,256,64);g.fillStyle='#fff';g.font='bold 26px monospace';g.textAlign='center';g.fillText(text,128,41);const m=new THREE.Mesh(new THREE.PlaneGeometry(.9,.22),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c)}));m.position.set(x,y,z);m.rotation.y=ry;S.add(m)}
-const stands=HATS.map(([name],i)=>{const x=6+(i%5)*1.4,north=i<5,z=north?9.4:14.6;box(x,.4,z,.6,.8,.6,'#d9c9a3');const g=new THREE.Group();HATS[i][1](g);g.position.set(x,.85,z);S.add(g);label(name,x,1.7,north?8.82:15.18,north?0:Math.PI);return{x,z,i,g}});
-label('HAT ROOM',4.3,2.9,12,-Math.PI/2);
-let myHat=-1;try{const v=localStorage.getItem('hat');if(v!==null)myHat=+v}catch{}
-const model=robot('#38c6d9');model.position.set(11.8,0,12);model.rotation.y=-Math.PI/2;wear(model,myHat);wear(self,myHat);
-bots.forEach((b,i)=>wear(b.g,(i*3+1)%HATS.length));
-const safe=p=>(Math.hypot(p.x,p.z-12)<4.4)||(p.x>3.5&&p.x<13&&p.z>8.6&&p.z<15.4);
-const keys={},vel=new THREE.Vector3();let yaw=0,pitch=0,joy=[0,0],jid=null,lid=null,lx=0,ly=0,jumpHeld=false;
-const toggle=()=>$('menu').style.display=$('menu').style.display=='block'?'none':'block';
-$('mb').onclick=toggle;$('close').onclick=toggle;
-addEventListener('keydown',e=>{keys[e.code]=1;if(e.code=='KeyM')toggle();if(e.code=='Space')e.preventDefault()});
-addEventListener('keyup',e=>keys[e.code]=0);
-$('jb').onpointerdown=()=>jumpHeld=true;addEventListener('pointerup',()=>jumpHeld=false);
-if(matchMedia('(pointer:coarse)').matches)$('stick').style.display='block';
-$('stick').onpointerdown=e=>jid=e.pointerId;
-R.domElement.onpointerdown=e=>{lid=e.pointerId;lx=e.clientX;ly=e.clientY};
-addEventListener('pointermove',e=>{if(e.pointerId===jid){const r=$('stick').getBoundingClientRect();joy=[(e.clientX-r.x-55)/55,(e.clientY-r.y-55)/55].map(v=>Math.max(-1,Math.min(1,v)))}else if(e.pointerId===lid){yaw-=(e.clientX-lx)*.005;pitch=Math.max(-1.4,Math.min(1.4,pitch-(e.clientY-ly)*.005));lx=e.clientX;ly=e.clientY}});
-const up=e=>{if(e.pointerId===jid){jid=null;joy=[0,0]}if(e.pointerId===lid)lid=null};addEventListener('pointerup',up);addEventListener('pointercancel',up);
-$('play').onclick=()=>{$('start').style.display='none';playing=true;reset()};
-navigator.xr?.isSessionSupported('immersive-vr').then(ok=>{if(ok)$('vr').hidden=false}).catch(()=>{});
-$('vr').onclick=async()=>{try{const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});R.xr.setReferenceSpaceType('local-floor');await R.xr.setSession(s);$('play').onclick();cam.position.set(0,0,0)}catch(e){$('vr').textContent='VR blocked here'}};
-// collide a body (feet at p) with solids
-function collide(p,v,r,h){let ground=false,wall=false;for(const b of solids){if(p.x+r<=b.min.x||p.x-r>=b.max.x||p.z+r<=b.min.z||p.z-r>=b.max.z||p.y+h<=b.min.y||p.y>=b.max.y)continue;
-const o=[[b.max.y-p.y,'y',1],[p.y+h-b.min.y,'y',-1],[b.max.x-(p.x-r),'x',1],[p.x+r-b.min.x,'x',-1],[b.max.z-(p.z-r),'z',1],[p.z+r-b.min.z,'z',-1]].sort((a,c)=>a[0]-c[0])[0];
-p[o[1]]+=o[0]*o[2];if(o[1]=='y'){if(o[2]>0)ground=true;if(v)v.y=0}else wall=true}return{ground,wall}}
-// VR hand physics: a hand that hits something sticks to its surface and moves you instead
-function handStep(h,w){const r=.08;
- if(h.anchor){const off=(w.x-h.anchor.x)*h.n.x+(w.y-h.anchor.y)*h.n.y+(w.z-h.anchor.z)*h.n.z;
-  if(off>.03||h.anchor.distanceTo(w)>.9)h.anchor=null}
- if(!h.anchor)for(const b of solids){const o=[[b.max.y+r-w.y,'y',1],[w.y-b.min.y+r,'y',-1],[b.max.x+r-w.x,'x',1],[w.x-b.min.x+r,'x',-1],[b.max.z+r-w.z,'z',1],[w.z-b.min.z+r,'z',-1]];
-  if(o.some(a=>a[0]<=0))continue;const m=o.sort((a,c)=>a[0]-c[0])[0];
-  h.anchor=w.clone();h.anchor[m[1]]+=m[0]*m[2];h.n.set(0,0,0);h.n[m[1]]=m[2];break}
- return h.anchor?h.anchor.clone().sub(w):null}
-const vrArms=hands.map(()=>{const a=new THREE.Mesh(new THREE.CylinderGeometry(.04,.05,1,8),mat('#38c6d9'));a.visible=false;S.add(a);return a});
-const feet=new THREE.Vector3();
-let size=.7;try{size=+localStorage.getItem('size')||.7}catch{}
-R.xr.addEventListener('sessionend',()=>{rig.scale.setScalar(1);cam.position.set(0,1.4,0)});
-function vrMove(dt,sp){
- // either thumbstick: up = taller, down = shorter
- for(const i of R.xr.getSession()?.inputSources||[]){const y=i.gamepad?.axes[3]||0;if(Math.abs(y)>.5){size=Math.max(.4,Math.min(1.1,size-y*dt*.4));try{localStorage.setItem('size',size)}catch{}}}
- rig.scale.setScalar(size);
-rig.updateMatrixWorld(true);cam.getWorldPosition(head);let n=0;const push=new THREE.Vector3();
- for(const h of hands){h.c.getWorldPosition(tmp);if(mods['Long arms'])tmp.sub(head).multiplyScalar(1.35).add(head);const c=handStep(h,tmp);if(c){push.add(c);n++}}
- if(n){push.divideScalar(n).clampLength(0,.3);rig.position.add(push);vel.lerp(push.clone().divideScalar(dt||.011),.35).clampLength(0,sp*1.3)}
- else{vel.y-=(mods['Low gravity']?3:9.8)*dt;rig.position.addScaledVector(vel,dt);if(grounded)vel.multiplyScalar(.8)}
- // keep your head and body (not just the middle of your play space) out of walls and floors
- rig.updateMatrixWorld(true);cam.getWorldPosition(head);feet.set(head.x,rig.position.y,head.z);const before=feet.clone();
- const hit=collide(feet,vel,.22,Math.max(.4,head.y-rig.position.y+.15));rig.position.add(feet.clone().sub(before));grounded=hit.ground;onWall=hit.wall}
-function drawVrArms(on){rig.updateMatrixWorld(true);cam.getWorldPosition(head);hands.forEach((h,i)=>{const a=vrArms[i];a.visible=on;h.c.children[0].position.set(0,0,0);if(!on)return;
- h.c.getWorldPosition(tmp);if(mods['Long arms'])tmp.sub(head).multiplyScalar(1.35).add(head);if(h.anchor)tmp.copy(h.anchor);
- const q=cam.getWorldQuaternion(new THREE.Quaternion()),sh=new THREE.Vector3(i?.2:-.2,-.3,.05).applyQuaternion(q).add(head),d=tmp.clone().sub(sh);
- a.position.copy(sh).addScaledVector(d,.5);a.scale.y=d.length();a.quaternion.setFromUnitVectors(THREE.Object3D.DEFAULT_UP,d.normalize());a.material.color.set(me.it?RUST:'#38c6d9');
- h.c.worldToLocal(tmp);h.c.children[0].position.copy(tmp)})}
-let grounded=false,onWall=false,last=performance.now();
-const tmp=new THREE.Vector3(),head=new THREE.Vector3();
-R.setAnimationLoop(now=>{const dt=Math.min((now-last)/1000,.05);last=now;
-const xr=R.xr.isPresenting,sp=mods['Super speed']?11:5.5;
-if(playing){
- if(xr){vrMove(dt,sp)
- }else{
-  let f=(keys.KeyW?1:0)-(keys.KeyS?1:0)-joy[1],s=(keys.KeyD?1:0)-(keys.KeyA?1:0)+joy[0];const l=Math.max(1,Math.hypot(f,s));f/=l;s/=l;
-  vel.x=(-Math.sin(yaw)*f+Math.cos(yaw)*s)*sp;vel.z=(-Math.cos(yaw)*f-Math.sin(yaw)*s)*sp;
-  const j=keys.Space||jumpHeld;
-  if(mods.Fly)vel.y=j?5:(keys.ShiftLeft?-5:0);
-  else{vel.y-=(mods['Low gravity']?4:14)*dt;if(j&&grounded)vel.y=mods['Moon jump']?11:6;if(j&&onWall)vel.y=3.5}
-  rig.position.addScaledVector(vel,dt);
-  rig.rotation.y=yaw;cam.rotation.set(pitch,0,0);
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yeti Tag VR</title>
+<style>body{margin:0;background:#14344f;color:#fff;font:18px system-ui;text-align:center}
+#ui{position:fixed;inset:auto 0 30px}button{font:800 22px system-ui;padding:16px 32px;border:0;border-radius:12px;background:#f2b84b}.screen{position:fixed;inset:0;background:#030408;overflow:auto;z-index:2}
+.screen[hidden]{display:none}
+#menu button{position:absolute;background:none;color:#fff;font-size:clamp(20px,5vw,42px)}
+#shop{background:repeating-linear-gradient(90deg,#4a2f1f 0 38px,#553724 38px 40px)}
+#shop h1{margin:56px 12px 8px;padding:10px;border-radius:10px;background:repeating-linear-gradient(90deg,#d8344a 0 30px,#fff 30px 60px);color:#14344f;text-shadow:0 0 6px #fff}
+#coins{display:inline-block;background:#14344f;border-radius:99px;padding:6px 20px;margin:4px}
+#items{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:22px 12px;max-width:640px;margin:14px auto;padding:0 14px}
+#items button{background:#fff3d6;color:#14344f;font-size:15px;padding:10px 6px;border-bottom:10px solid #a9713f}
+#items button:disabled{opacity:.5}
+#items span{display:block;font-size:44px}
+#items i{display:block;width:44px;height:44px;margin:4px auto;border-radius:50%;border:2px solid #14344f}
+#shopBack{margin-bottom:30px}
+#back{position:fixed;top:10px;left:10px;font-size:16px;padding:8px 14px;z-index:1}
+</style>
+</head><body>
+<div id="menu" class="screen"><button id="single" style="left:6%;top:35%">Single player</button><button id="multi" style="right:6%;top:35%">Multi-player</button><button id="openShop" style="left:50%;top:66%;transform:translateX(-50%)">Shop</button></div>
+<div id="shop" class="screen" hidden><h1>YETI STORE</h1><h2 id="coins"></h2><p>Pretend coins. No real money.</p><div id="items"></div><button id="shopBack">Back</button></div>
+<button id="back">Menu</button>
+<div id="ui"><p>Push the snow with your hands to move. Right stick turns.</p><input id="code" maxlength="20" placeholder="Friend room code" style="font-size:20px;padding:10px"><p id="net">Leave empty to play alone.</p><button id="go">Enter VR</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script>
+const T=THREE,scene=new T.Scene();scene.background=new T.Color('#9fd0ee');
+const cam=new T.PerspectiveCamera(75,innerWidth/innerHeight,.01,100),rig=new T.Group();
+cam.position.set(0,1.5,0);rig.add(cam);let DROP=0;const base=new T.Group();base.add(rig);scene.add(base,new T.HemisphereLight('#fff','#557799',1));
+const R=new T.WebGLRenderer({antialias:true});R.setSize(innerWidth,innerHeight);R.xr.enabled=true;document.body.appendChild(R.domElement);
+const mat=c=>new T.MeshLambertMaterial({color:c});
+function ball(r,c,p,x,y,z){const m=new T.Mesh(new T.SphereGeometry(r,16,12),mat(c));m.position.set(x,y,z);p.add(m);return m}
+const floor=new T.Mesh(new T.CircleGeometry(12,48),mat('#eef6fb'));floor.rotation.x=-Math.PI/2;scene.add(floor);
+for(let i=0;i<28;i++){const a=i/28*Math.PI*2;ball(1,'#7fa3bd',scene,Math.cos(a)*12.6,.3,Math.sin(a)*12.6)}
+const bots=[0,1,2].map(i=>{const g=new T.Group();ball(.4,'#5fd0f5',g,0,.55,0);ball(.28,'#5fd0f5',g,0,1.1,0);
+ for(const s of[-1,1]){ball(.05,'#14344f',g,s*.1,1.15,.26);ball(.16,'#5fd0f5',g,s*.5,.3,.1)}g.scale.setScalar(.66);scene.add(g);return g});
+const cv=document.createElement('canvas');cv.width=512;cv.height=128;const ctx=cv.getContext('2d'),tex=new T.CanvasTexture(cv);
+const sign=new T.Mesh(new T.PlaneGeometry(4,1),new T.MeshBasicMaterial({map:tex}));sign.position.set(0,3,-8);scene.add(sign);
+const hands=[0,1].map(i=>{const c=R.xr.getController(i);rig.add(c);
+ const h={c,m:ball(.09,'#f6f1e4',rig,0,1,0),last:new T.Vector3(),down:false};
+ c.addEventListener('connected',e=>h.src=e.data);return h});
+const past=[]; // body movement over the last 0.1 seconds, used to launch you
+const vel=new T.Vector3(),UP=new T.Vector3(0,1,0),head=new T.Vector3();
+let t=0,turned=false,prev=0,shown='',pushing=false;
+const votes=new Set();function vote(id){votes.add(id);if(votes.size>=(links.length?2:1))start()} // 2 players needed
+let gold=true,adminOn=true,holding=true,owner=false,spawnZ=30,settle=.5,wait=30,note='Welcome!';
+// lobby room around z=30, with a mirror at z=27
+function box(w,h,c,x,y,z){const m=new T.Mesh(new T.BoxGeometry(w,h,.06),mat(c));m.position.set(x,y,z);scene.add(m);return m}
+const lf=new T.Mesh(new T.PlaneGeometry(6,6),mat('#c9dbe8'));lf.rotation.x=-Math.PI/2;lf.position.z=30;scene.add(lf);
+// walls (front wall has the mirror opening) and roof
+box(1.7,3,'#8a6a52',-2.15,1.5,27);box(1.7,3,'#8a6a52',2.15,1.5,27);box(2.6,1,'#8a6a52',0,2.5,27);
+box(2,3,'#8a6a52',-2,1.5,33);box(2,3,'#8a6a52',2,1.5,33);box(2,1,'#8a6a52',0,2.5,33);for(const x of[-3,3])box(6,3,'#7a5c47',x,1.5,30).rotation.y=Math.PI/2;
+box(6,6,'#5b4535',0,3,30).rotation.x=Math.PI/2;
+box(2.6,.1,'#f2b84b',0,2,27);box(.1,2,'#f2b84b',-1.3,1,27);box(.1,2,'#f2b84b',1.3,1,27);
+const glass=box(2.5,2,'#bfe6ff',0,1,27);glass.material.transparent=true;glass.material.opacity=.15;glass.material.depthWrite=false;
+// your reflection: a copy of your head and hands flipped across the glass
+const me=new T.Group();scene.add(me);
+const mh=ball(.2,'#f6f1e4',me,0,0,0),mb=ball(.26,'#f6f1e4',me,0,0,0),ml=ball(.1,'#f6f1e4',me,0,0,0),mr=ball(.1,'#f6f1e4',me,0,0,0);
+const eyes=[-.08,.08].map(x=>ball(.035,'#14344f',me,0,0,0));
+const arms=[0,1].map(()=>{const m=new T.Mesh(new T.CylinderGeometry(.08,.08,1,10),mat('#f6f1e4'));me.add(m);return m});
+function arm(m,a,b){const d=b.clone().sub(a),l=d.length()||.01;m.position.copy(a).add(b).multiplyScalar(.5);m.scale.y=l;m.quaternion.setFromUnitVectors(UP,d.divideScalar(l))}
+// cosmetics: touch a button on the left wall to change
+const gear=new T.Group();me.add(gear);
+function part(geo,c,x,y,z,g){const m=new T.Mesh(geo,mat(c));m.position.set(x,y,z);g.add(m);return m}
+const set=()=>{const g=new T.Group();gear.add(g);return g};
+const hats=[set(),set(),set(),set()],specs=[set(),set(),set()];
+part(new T.CylinderGeometry(.13,.13,.22,16),'#222222',0,.28,0,hats[1]);part(new T.CylinderGeometry(.21,.21,.03,16),'#222222',0,.18,0,hats[1]);
+part(new T.SphereGeometry(.17,16,8,0,7,0,1.6),'#d8344a',0,.08,0,hats[2]);part(new T.SphereGeometry(.05,8,8),'#ffffff',0,.27,0,hats[2]);
+part(new T.CylinderGeometry(.15,.12,.12,6,1,true),'#f4c430',0,.23,0,hats[3]).material.side=T.DoubleSide;
+['#ff6a13','#111111'].forEach((c,i)=>{for(const x of[-.08,.08])part(new T.TorusGeometry(.06,.014,8,16),c,x,.03,.21,specs[i+1]);part(new T.BoxGeometry(.05,.015,.015),c,0,.03,.21,specs[i+1])});
+const furs=['#5fd0f5','#8a8f98','#f2a0c0','#7ccf7c','#b58adf','#e5484d','#ff9f1c','#ffd60a','#2b2b2b','#2f6bff'];
+let look=[0,0,0];try{look=JSON.parse(localStorage.getItem('yetiLook'))||look}catch(e){}
+function dress(){hats.forEach((g,i)=>g.visible=i==look[0]);specs.forEach((g,i)=>g.visible=i==look[1]);
+ [mh,mb,ml,mr,...arms,...hands.map(h=>h.m)].forEach(m=>m.material.color.set(furs[look[2]]));
+ try{localStorage.setItem('yetiLook',JSON.stringify(look))}catch(e){}}
+dress();
+const buttons=[];
+const touching=[-1,-1];
+const go=box(.4,.4,'#2fbf4a',2.85,.25,29.5);go.rotation.y=Math.PI/2;
+{const c=document.createElement('canvas');c.width=256;c.height=64;const x=c.getContext('2d');x.fillStyle='#fff';x.font='bold 46px system-ui';x.textAlign='center';x.fillText('START',128,48);
+ const m=new T.Mesh(new T.PlaneGeometry(.8,.2),new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true}));m.position.set(2.95,.58,29.5);m.rotation.y=-Math.PI/2;scene.add(m)}
+function shop(){hands.forEach((h,j)=>{const p=world(h.m.position),i=buttons.findIndex(b=>p.distanceTo(b.position)<.2);
+ if(i>=0&&touching[j]!=i){do look[i]=(look[i]+1)%[hats.length,specs.length,furs.length][i];while(!save.own.includes(i+':'+look[i]));dress()}touching[j]=i});
+ if(hands.some(h=>world(h.m.position).distanceTo(go.position)<.38)&&!votes.has(myId||'me')){links.forEach(k=>k.send({id:myId,go:true}));vote(myId||'me')}}
+const world=p=>p.clone().applyAxisAngle(UP,rig.rotation.y).add(rig.position).add(base.position);
+// long arms, and where each hand is drawn
+const reach=h=>h.c.position.clone().sub(cam.position).multiplyScalar(1.3).add(cam.position);
+function draw(h){const p=reach(h);if(h.grip)p.copy(h.grip).sub(base.position).sub(rig.position).applyAxisAngle(UP,-rig.rotation.y);h.m.position.copy(p);h.m.quaternion.copy(h.c.quaternion);if(h.stick)h.stick.visible=owner&&holding&&!!h.src&&h.src.handedness=='right'}
+const flip=p=>{p.z=54-p.z;return p};
+function mirror(){const h=world(cam.position);mh.position.copy(flip(h.clone()));mb.position.copy(mh.position).y-=.28;mb.scale.setScalar(1);
+ [ml,mr].forEach((m,i)=>m.position.copy(flip(world(hands[i].m.position))));
+ [ml,mr].forEach((m,i)=>{const sh=mh.position.clone();sh.x+=(m.position.x<mh.position.x?-.2:.2);sh.y-=.22;arm(arms[i],sh,m.position)});
+ gear.position.copy(mh.position);gear.lookAt(flip(world(cam.position).add(new T.Vector3(0,0,-1).applyQuaternion(cam.quaternion.clone().premultiply(rig.quaternion)))));
+ const q=cam.quaternion.clone().premultiply(rig.quaternion);
+ eyes.forEach((e,i)=>e.position.copy(flip(new T.Vector3(i?.08:-.08,.03,-.19).applyQuaternion(q).add(h))))}
+// stand the player in the middle of a room
+function place(z){rig.rotation.y=0;rig.position.set(-cam.position.x,0,z-cam.position.z);vel.set(0,0,0);hands.forEach(h=>{h.grip=null;h.was=null});past.length=0;pushing=false}
+function reset(msg){votes.clear();note=msg||'Welcome!';wait=30;settle=.5;place(spawnZ);sign.position.set(0,2.5,27.1)}
+function start(){votes.clear();wait=0;t=0;place(0);sign.position.set(0,3,-8);bots.forEach((b,i)=>b.position.set((i-1)*4,0,-9))}
+bots.forEach((b,i)=>b.position.set((i-1)*4,0,-9));
+reset();
+function label(s){if(s==shown)return;shown=s;ctx.fillStyle='#14344f';ctx.fillRect(0,0,512,128);ctx.fillStyle='#fff';ctx.font='bold 44px system-ui';ctx.textAlign='center';ctx.fillText(s,256,80);tex.needsUpdate=true}
+// movement feel: change these numbers to tune it
+const HAND=.09,LIFT=.015,UNSTICK=.6,BOOST=1.1,MAXSPEED=6.5,SLIDE=.05;
+function move(dt){
+ const shift=new T.Vector3();let n=0;
+ for(const h of hands){
+  const pad=h.src&&h.src.gamepad;
+  if(pad&&h.src.handedness=='right'){const x=pad.axes[2]||0;
+   if(Math.abs(x)>.7&&!turned){const a=-Math.sign(x)*Math.PI/4,o=cam.position.clone().applyAxisAngle(UP,rig.rotation.y);
+    rig.position.add(o);rig.rotation.y+=a;rig.position.sub(o.applyAxisAngle(UP,a));turned=true;hands.forEach(k=>{k.grip=null;k.was=null});
+     vel.applyAxisAngle(UP,a);past.forEach(q=>q.d.applyAxisAngle(UP,a))}
+   if(Math.abs(x)<.3)turned=false}
+  const w=world(reach(h));
+  if(h.grip&&(w.y>HAND+LIFT||w.distanceTo(h.grip)>UNSTICK))h.grip=null; // lifted or pulled free
+  if(!h.grip&&w.y<HAND){ // plant where the hand first hit the snow, not where it ended up
+   const p=h.was,k=p&&p.y>HAND?(p.y-HAND)/(p.y-w.y):1;
+   h.grip=p?p.clone().lerp(w,k):w.clone();h.grip.y=HAND}
+  h.was=w;
+  if(h.grip){shift.add(h.grip.clone().sub(w));n++}
  }
- if(!xr)({ground:grounded,wall:onWall}=collide(rig.position,vel,.35,1.4));
- if(rig.position.y<-5){rig.position.set(0,2,12);vel.set(0,0,0);hands.forEach(h=>h.anchor=null)}
- immune-=dt;const p=xr?feet:rig.position;
- for(const b of bots){const q=b.g.position;
-  if(!mods['Freeze bots']){
-   let target=null,d=1e9;
-   for(const o of bots.map(x=>({p:x.g.position,it:x.it})).concat({p,it:me.it})){const k=o.p.distanceTo(q);if(o.it!=b.it&&k<d){d=k;target=o.p}}
-   if(target){tmp.subVectors(target,q);tmp.y=0;tmp.normalize();if(!b.it){tmp.negate();if(d>12)tmp.set(Math.sin(now/1500+b.w),0,Math.cos(now/1900+b.w));
-      if(Math.abs(q.x)>21||Math.abs(q.z)>21)tmp.set(-q.x,0,-q.z).normalize().applyAxisAngle(THREE.Object3D.DEFAULT_UP,1)}
-    b.v.lerp(tmp.multiplyScalar(b.it?4.3:3.8),.08);b.g.rotation.y=Math.atan2(b.v.x,b.v.z)}
-   b.vy-=14*dt;q.x+=b.v.x*dt;q.z+=b.v.z*dt;q.y+=b.vy*dt;
-   const c=collide(q,null,.4,1.5);if(c.ground)b.vy=0;if(c.wall)b.vy=4}
-  const touching=Math.hypot(q.x-p.x,q.z-p.z)<(mods['Long arms']?1.9:.9)&&Math.abs(q.y-p.y)<1.6;
-  const caught=Math.hypot(q.x-p.x,q.z-p.z)<.9&&Math.abs(q.y-p.y)<1.3;
-  if(!safe(p)&&caught&&b.it&&!me.it&&immune<0){me.it=true;best=Math.max(best,(now-t0)/1000)}
-  if(!safe(p)&&touching&&me.it&&!b.it)paint(b,true);
-  for(const o of bots)if(b.it&&!o.it&&o.g.position.distanceTo(q)<.9)paint(o,true)}
- for(const h of stands){h.g.rotation.y=now/900;if(Math.hypot(h.x-p.x,h.z-p.z)<.9&&myHat!=h.i){myHat=h.i;wear(self,myHat);wear(model,myHat);try{localStorage.setItem('hat',myHat)}catch{}}}
- const clean=bots.filter(b=>!b.it).length+(me.it?0:1);
- if(!clean&&!over)over=now;if(over&&now-over>3000)reset();
- $('hud').textContent=over?'Everyone rusted! New round...':(me.it?'You are RUSTY. Tag the clean bots!':'CLEAN '+((now-t0)/1000).toFixed(0)+'s')+'  |  clean left: '+clean+(best?'  |  best '+best.toFixed(0)+'s':'');
+ const before=rig.position.clone();
+ // planted hands stay put, so the body moves the opposite way
+ if(n){shift.divideScalar(n).clampLength(0,.25);rig.position.add(shift);vel.set(0,0,0);pushing=true}
+ else{if(pushing){pushing=false; // let go: keep the speed of the whole push
+   const sum=new T.Vector3();let time=0;for(const q of past){sum.add(q.d);time+=q.dt}
+   if(time)vel.copy(sum.divideScalar(time));
+   if(vel.length()>.4)vel.multiplyScalar(BOOST).clampLength(0,MAXSPEED)}
+  vel.y-=9.8*dt;rig.position.addScaledVector(vel,dt)}
+ if(rig.position.y<=0){rig.position.y=0;vel.y=Math.max(vel.y,0);if(!n){const f=Math.pow(SLIDE,dt);vel.x*=f;vel.z*=f}}
+ if(n){past.push({d:rig.position.clone().sub(before),dt});
+  let time=past.reduce((a,q)=>a+q.dt,0);while(past.length>1&&time>.1)time-=past.shift().dt}
+ else past.length=0;
+ // the hands moved with the body, so remember where they are now
+ const moved=rig.position.clone().sub(before);hands.forEach(h=>h.was&&h.was.add(moved));
+ const cz=wait>0?30:0,max=wait>0?2.6:11,head=world(cam.position),dx=head.x,dz=head.z-cz,d=Math.hypot(dx,dz);
+ if(wait>0){const wide=Math.abs(dz-3)<.35?.8:max; // doorway
+  rig.position.x-=dx-Math.max(-wide,Math.min(wide,dx));rig.position.z-=dz-Math.max(-max,Math.min(8.6,dz))}
+ else if(d>max){rig.position.x-=dx*(1-max/d);rig.position.z-=dz*(1-max/d)}
 }
-hands.forEach(h=>h.c.children[0].material.color.set(me.it?RUST:'#38c6d9'));
-self.userData.m.color.set(me.it?RUST:'#38c6d9');self.visible=mods['Third person']&&!xr;self.position.copy(rig.position);self.rotation.y=yaw+Math.PI;
-let swing=Math.hypot(vel.x,vel.z)>.5?Math.sin(now/110):0;
-for(const g of arms){const{m,s:side,a,h}=g.userData,len=mods['Long arms']?1.5:.7;g.visible=!xr&&!mods['Third person'];m.color.set(me.it?RUST:'#38c6d9');a.scale.y=len;a.position.z=-len/2;h.position.z=-len-.05;g.rotation.set(-.08+swing*side*.3+(onWall&&(keys.Space||jumpHeld)?.7+Math.sin(now/90)*side*.3:0),side*.06,0)}
-drawVrArms(xr);
-if(!xr)cam.position.set(0,self.visible?2.2:1.4,self.visible?3.2:0);
-R.render(S,cam)});
-addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();R.setSize(innerWidth,innerHeight)});
+// multiplayer: the first player in a room hosts it and passes everyone's moves along
+const others={},links=[];let joined=false,sent=0,myId='';
+let status='Not in a room',peer=null;const say=m=>{status=m;document.getElementById('net').textContent=m};
+function friend(){const g=new T.Group(),p=[.2,.18,.1,.1].map(n=>ball(n,'#f6f1e4',g,0,0,0));
+ const a=[0,1].map(()=>{const m=new T.Mesh(new T.CylinderGeometry(.07,.07,1,8),p[0].material);g.add(m);return m});
+ p.forEach(m=>m.material=p[0].material);const e=[0,1].map(()=>ball(.035,'#14344f',g,0,0,0));scene.add(g);return{g,p,a,e}}
+function drop(id){if(others[id]){scene.remove(others[id].g);delete others[id]}}
+function got(d){if(!d||typeof d.id!='string'||d.id==myId)return;
+ if(d.go===true){if(wait>0)vote(d.id);return}
+ if(!Array.isArray(d.v)||d.v.length!=12||!d.v.every(Number.isFinite))return;
+ if(!others[d.id]){if(Object.keys(others).length>=7)return;others[d.id]=friend()}
+ const o=others[d.id],[h,l,rr,f]=[0,3,6,9].map(i=>new T.Vector3().fromArray(d.v,i));o.seen=performance.now();o.uid=String(d.u||d.id);o.score=Math.max(0,Math.floor(+d.sc)||0);
+ o.p[0].position.copy(h);o.p[1].position.copy(h).y-=.28;o.p[2].position.copy(l);o.p[3].position.copy(rr);
+ [l,rr].forEach((x,i)=>{const sh=o.p[1].position.clone();sh.y+=.06;arm(o.a[i],sh,x)});
+ o.e.forEach((m,i)=>m.position.set(h.x+f.x*.19-f.z*(i?.08:-.08),h.y+.03,h.z+f.z*.19+f.x*(i?.08:-.08)));
+ o.p[0].material.color.set(furs[d.c]||furs[0]);
+ const nm=String(d.n||'').replace(/[^A-Z0-9]/g,'').slice(0,12);
+ if(nm!==o.name){if(!o.tag){o.tag=text(.6,.12);o.g.add(o.tag)}o.name=nm;o.tag.write(nm)}
+ o.tag.position.copy(h).y+=.45;o.tag.lookAt(world(cam.position));
+ if(d.g&&!o.og)o.og=badge(o.g,'OG','#ff9f1c');
+ if(o.og){o.og.visible=d.g==1;o.og.position.copy(o.p[1].position);o.og.position.y-=.11;o.og.position.z+=.28}
+ if(Array.isArray(d.o)&&o.checked!==d.id){o.checked=d.id;checkOwner(d.id,d.o).then(ok=>{if(ok&&!o.own){o.own=badge(o.g,'OWNER','#e5484d');o.own.position.copy(o.p[1].position);o.own.position.y+=.09;o.own.position.z+=.28}})}
+ if(o.own){o.own.position.copy(o.p[1].position);o.own.position.y+=.09;o.own.position.z+=.28}
+ if(d.gr==1&&!o.green)o.green=greenStick(o.g);
+ if(o.green){o.green.position.copy(rr);o.green.visible=d.gr==1}
+ if(d.s&&!o.badge){o.badge=badge(o.g);o.stick=stick(o.g)}
+ if(o.badge){o.badge.position.copy(o.p[1].position).z+=.28;o.stick.position.copy(rr);o.stick.visible=d.s==1;paint(o.stick,d.gs==1);o.badge.visible=d.a!==0}}
+function wire(c,host){c.on('open',()=>{links.push(c);say('Connected!')});
+ c.on('data',d=>{if(!d)return;
+  if(host){c.uid=d.u||c.uid;if(banned.has(c.uid)){kick(c);return}if(d.kick)return;if(d.ban){checkBan(d);return}}
+  else if(d.kick===true){leave();say('You were banned');return}
+  got(d);if(host)links.forEach(k=>k!=c&&k.send(d))});
+ c.on('close',()=>{const i=links.indexOf(c);if(i<0)return;links.splice(i,1);say('A player left.')})}
+function join(word){if(joined||!word||!window.Peer)return;joined=true;const room='yeditag-'+word;say('Joining...');
+ let p=peer=new Peer(room);p.on('open',id=>{myId=id;say('Room open. Waiting for friends.')});p.on('connection',c=>wire(c,true));
+ p.on('error',e=>{if(e.type!='unavailable-id'){say('Could not connect. Reload to retry.');return}
+  p=peer=new Peer();p.on('open',id=>{myId=id;wire(p.connect(room),false)});p.on('error',()=>say('Could not connect. Reload to retry.'))})}
+function share(now){for(const id in others)if(now-others[id].seen>3000)drop(id);
+ if(!myId||now-sent<50)return;sent=now;
+ const f=new T.Vector3(0,0,-1).applyQuaternion(cam.quaternion).applyAxisAngle(UP,rig.rotation.y).setY(0).normalize();
+ const v=[world(cam.position),world(hands[0].m.position),world(hands[1].m.position),f].flatMap(q=>q.toArray());
+ links.forEach(k=>k.send({id:myId,v,c:look[2],s:owner?(holding?1:2):0,n:myName,u:uid,sc:best,gs:gold?1:0,a:adminOn?1:0,g:save.og&&save.ogOn?1:0,o:ownSig&&ownSig.id==myId?ownSig.sig:0,gr:green.on?1:0}))}
+R.setAnimationLoop(now=>{
+ const dt=Math.min(.03,Math.max(.001,(now-prev)/1000));prev=now;
+ if(R.xr.isPresenting){
+  if(wait>0){
+   if(settle>0){settle-=dt;DROP=cam.position.y-.55;base.position.y=-DROP;place(spawnZ);if(settle<=0)spawnZ=30} // 2 ft tall
+   move(dt);hands.forEach(draw);mirror();regalia();ownerBadges();greenUpdate();shop();mall();ogShop();board();closet();pc();if(wait<=0)return R.render(scene,cam);if(world(cam.position).z<33)wait-=dt;label(note+' '+votes.size+'/2  Start '+Math.ceil(Math.max(wait,0)));
+   if(wait<=0)start()}
+  else{move(dt);t+=dt;label('Run!');
+   head.copy(cam.position).applyAxisAngle(UP,rig.rotation.y).add(rig.position);
+   for(const b of bots){const dx=head.x-b.position.x,dz=head.z-b.position.z,d=Math.hypot(dx,dz)||1;
+    if(t>3){const s=Math.min(1+t*.02,2.3)*dt;b.position.x+=dx/d*s;b.position.z+=dz/d*s;b.rotation.y=Math.atan2(dx,dz)}
+    if(d<.6&&head.y<2&&!wait){reset('Caught!')}}
+   for(let i=0;i<3;i++)for(let j=i+1;j<3;j++){const a=bots[i].position,b=bots[j].position,d=a.distanceTo(b);
+    if(d<1&&d>0){const v=a.clone().sub(b).multiplyScalar((1-d)/d/2);a.add(v);b.sub(v)}}
+  }
+ }
+ if(R.xr.isPresenting)hands.forEach(draw);if(R.xr.isPresenting)share(now);if(R.xr.isPresenting)scores();me.visible=wait>0;R.render(scene,cam);
+});
+document.getElementById('go').onclick=async e=>{
+ join(document.getElementById('code').value.toLowerCase().replace(/[^a-z0-9]/g,''));
+ try{const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});
+  s.addEventListener('end',()=>ui.hidden=document.getElementById('back').hidden=false);await R.xr.setSession(s);ui.hidden=true;document.getElementById('back').hidden=true;reset()}
+ catch(err){e.target.textContent='Open this in a VR headset browser'}
+};
+// menu and shop
+const $=id=>document.getElementById(id);
+let save={coins:5000,own:['0:0','1:0','2:0']};
+try{save=JSON.parse(localStorage.getItem('yetiShop'))||save}catch(e){}
+look=look.map((v,i)=>save.own.includes(i+':'+v)?v:0);dress();
+const catalog=[[0,1,'Top hat',1500],[0,2,'Beanie',800],[0,3,'Crown',3000],[1,1,'Orange glasses',500],[1,2,'Black glasses',500],[2,1,'Gray fur',700],[2,2,'Pink fur',1000],[2,3,'Green fur',1000],[2,4,'Purple fur',1200]];
+function stock(){$('coins').textContent=save.coins+' yeti coins';$('items').textContent='';
+ for(const [kind,n,name,price] of catalog){const key=kind+':'+n,have=save.own.includes(key),b=document.createElement('button');
+  const pic=document.createElement(kind==2?'i':'span');
+  if(kind==2)pic.style.background=furs[n];else pic.textContent=kind==0?['','🎩','🧢','👑'][n]:n==1?'👓':'🕶️';
+  b.append(pic,name,document.createElement('br'),look[kind]==n?'✅ Wearing':have?'Tap to wear':'🪙 '+price);b.disabled=!have&&save.coins<price;
+  b.onclick=()=>{if(!have){save.coins-=price;save.own.push(key)}look[kind]=n;dress();try{localStorage.setItem('yetiShop',JSON.stringify(save))}catch(e){}stock()};
+  $('items').appendChild(b)}}
+function pick(multi){$('menu').hidden=true;$('code').hidden=$('net').hidden=!multi;if(!multi)$('code').value=''}
+$('single').onclick=()=>pick(false);$('multi').onclick=()=>pick(true);
+$('openShop').onclick=()=>{stock();$('menu').hidden=true;$('shop').hidden=false};
+$('shopBack').onclick=$('back').onclick=()=>{$('shop').hidden=true;$('menu').hidden=false};
+// Yeti Mall: a room behind the lobby
+const floor2=new T.Mesh(new T.PlaneGeometry(6,6),mat('#d9b98a'));floor2.rotation.x=-Math.PI/2;floor2.position.z=36;scene.add(floor2);
+box(6,3,'#2f6f73',0,1.5,39);for(const x of[-3,3])box(6,3,'#3a8085',x,1.5,36).rotation.y=Math.PI/2;box(6,6,'#5b4535',0,3,36).rotation.x=Math.PI/2;
+function text(w,h){const c=document.createElement('canvas');c.width=512;c.height=Math.round(512*h/w);const g=c.getContext('2d'),t=new T.CanvasTexture(c);
+ const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:t}));scene.add(m);
+ m.write=str=>{g.fillStyle='#14344f';g.fillRect(0,0,c.width,c.height);g.fillStyle='#fff';g.textAlign='center';g.textBaseline='middle';g.font='bold '+Math.round(c.height*.55)+'px system-ui';g.fillText(str,256,c.height/2,500);t.needsUpdate=true};return m}
+const title=text(1.8,.4);title.position.set(0,2.3,33.05);title.write('YETI MALL');
+const purse=text(1.6,.3);purse.position.set(0,1.5,38.9);purse.rotation.y=Math.PI;
+const spots=[[-2.4,34.3],[-2.4,35.6],[-2.4,36.9],[1.4,38.4],[0,38.4],[2.4,36.9],[2.4,35.6],[2.4,34.3],[-1.4,38.4]];
+const stands=catalog.map(([kind,n,name,price],i)=>{const [x,z]=spots[i],yaw=Math.abs(x)>2?(x<0?Math.PI/2:-Math.PI/2):Math.PI;
+ const stand=box(.4,.3,"#a9713f",x,.15,z);stand.rotation.y=yaw;stand.scale.z=6;
+ let item;if(kind==2)item=ball(.12,furs[n],scene,x,.45,z);
+ else{item=(kind==0?hats:specs)[n].clone();item.visible=true;item.position.set(x,kind==0?.22:.42,z);item.rotation.y=yaw;if(kind==1)item.translateZ(-.2);scene.add(item)}
+ const tag=text(.8,.16);tag.position.set(x,.85,z);tag.rotation.y=yaw;return{kind,n,name,price,tag,at:new T.Vector3(x,.45,z)}});
+function tags(){purse.write(save.coins+' yeti coins');stands.forEach(q=>q.tag.write(q.name+': '+(look[q.kind]==q.n?'WEARING':save.own.includes(q.kind+':'+q.n)?'WEAR':q.price)))}
+tags();
+const held=[null,null];
+function mall(){hands.forEach((h,j)=>{const p=world(h.m.position),q=stands.find(k=>p.distanceTo(k.at)<.3)||null;
+ if(q&&held[j]!=q){const key=q.kind+':'+q.n;
+  if(!save.own.includes(key)&&save.coins>=q.price){save.coins-=q.price;save.own.push(key)}
+  if(save.own.includes(key)){look[q.kind]=q.n;dress();try{localStorage.setItem('yetiShop',JSON.stringify(save))}catch(e){}}
+  tags()}
+ held[j]=q})}
+$('openShop').onclick=()=>{spawnZ=34;pick(false);$('go').click()};
+// wardrobe
+// owner-only stick and admin badge
+function stick(p){const g=new T.Group(),wood=mat('#2b1a10');
+ const twig=(x1,y1,x2,y2,a,b)=>{const m=new T.Mesh(new T.CylinderGeometry(b,a,1,7),wood);arm(m,new T.Vector3(x1,y1,0),new T.Vector3(x2,y2,0));g.add(m)};
+ twig(0,-.35,.008,.08,.028,.022);twig(.008,.08,0,.34,.022,.013); // main branch
+ twig(0,.13,-.06,.22,.015,.011);twig(-.06,.22,-.065,.33,.011,.006); // upper fork
+ twig(.005,-.02,.08,.04,.014,.01);twig(.08,.04,.13,.05,.01,.005); // side twig
+ p.add(g);return g}
+function badge(p,label='ADMIN',bg='#f4c430'){const c=document.createElement('canvas');c.width=256;c.height=96;const g=c.getContext('2d');g.fillStyle=bg;g.fillRect(0,0,256,96);g.fillStyle='#14344f';g.font='bold 60px system-ui';g.textAlign='center';g.fillText(label,128,70);
+ const m=new T.Mesh(new T.PlaneGeometry(.24,.09),new T.MeshBasicMaterial({map:new T.CanvasTexture(c)}));p.add(m);return m}
+hands.forEach(h=>{h.stick=stick(h.m);h.stick.rotation.x=-Math.PI/2;h.stick.position.z=-.3;h.stick.visible=false});
+const myStick=stick(me),myBadge=badge(me);myStick.visible=myBadge.visible=false;
+function paint(g,on){g.children[0].material.color.set(on?'#ffc61a':'#2b1a10')}
+function regalia(){hands.forEach(h=>paint(h.stick,gold));paint(myStick,gold);myBadge.visible=owner&&adminOn;myStick.visible=owner&&holding;if(!owner)return;
+ myBadge.position.copy(mb.position).z+=.28;const j=hands.findIndex(h=>h.src&&h.src.handedness=='right');myStick.position.copy(j==0?ml.position:mr.position)}
+async function unlock(){try{let k=secret('yeti-')||localStorage.getItem('yetiOwner');if(!k)return;
+ const d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(k));
+ if([...new Uint8Array(d)].map(b=>b.toString(16).padStart(2,'0')).join('')!=='c86997e350a8171c8eb493bef72ceabf44b0bbcd425dcfc6fe4958708d7e7b7f')return;
+ owner=true;localStorage.setItem('yetiOwner',k);if(!save.rich){save.rich=true;save.coins=1000000;keep();tags()}}catch(e){}}
+unlock();addEventListener('hashchange',unlock);
+// wardrobe: categories, arrows and three EQUIP spots
+const ward=new T.Group();ward.position.set(-2.6,0,30);ward.rotation.y=Math.PI/2;scene.add(ward);
+function wood(w,h,c,x,y,z){ward.add(box(w,h,c,x,y,z))}
+wood(2,.36,'#3b2a20',-.09,.18,-.05);wood(.56,.9,'#3b2a20',-.82,.45,-.08);wood(1.35,.9,'#241a14',.22,.55,-.3);
+const keys=[];
+function key(label,x,y,act){const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');g.fillStyle='#e8e8e4';g.fillRect(0,0,128,128);g.fillStyle='#333';g.font='bold '+(label.length>5?22:label.length<3?60:32)+'px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText(label,64,64);
+ const m=new T.Mesh(new T.PlaneGeometry(.2,.2),new T.MeshBasicMaterial({map:new T.CanvasTexture(c)}));m.position.set(x,y,0);ward.add(m);keys.push({m,act})}
+let cat=0,page=0,slots=[];
+const rack=new T.Group();ward.add(rack);
+const list=()=>cat==3?(owner?[1,2]:[]).concat(green.have?[3]:[]):save.own.concat('2:0').filter(k=>k[0]==cat&&(cat==2||k[2]!='0')).map(k=>+k.slice(2)).sort();
+function fill(){const all=list(),pages=Math.max(1,Math.ceil(all.length/3));page=(page+pages)%pages;slots=all.slice(page*3,page*3+3);
+ while(rack.children.length)rack.remove(rack.children[0]);
+ slots.forEach((n,i)=>{const x=-.14+i*.3;let it;
+  if(cat==3){if(n==3)it=greenStick(rack);else{it=stick(rack);paint(it,n==2)}it.scale.setScalar(.6);it.position.set(x,.58,-.12)}
+  else if(cat==2){ball(.1,furs[n],rack,x,.52,-.12)}
+  else{it=(cat==0?hats:specs)[n].clone();it.visible=true;it.scale.setScalar(.8);it.position.set(x,cat==0?.3:.48,cat==0?-.12:-.28);rack.add(it)}})}
+['HEAD','FACE','BODY','HOLDABLE'].forEach((n,i)=>key(n,i%2?-.7:-.95,i<2?.5:.25,()=>{cat=i;page=0;fill()}));
+key('<-',-.42,.25,()=>{page--;fill()});key('->',.76,.25,()=>{page++;fill()});
+[0,1,2].forEach(i=>key('EQUIP',-.14+i*.3,.25,()=>{const n=slots[i];if(n===undefined)return;
+ if(cat==3){if(n==3){green.on=!green.on;if(green.on)holding=false}else{if(holding&&gold==(n==2))holding=false;else{holding=true;gold=n==2;green.on=false}}write('yetiGreen',green)}else{look[cat]=look[cat]==n?0:n;dress()}}));
+key('ADMIN',-.95,.75,()=>{if(owner)adminOn=!adminOn});
+key('OG',-.7,.75,()=>{if(save.og){save.ogOn=!save.ogOn;keep();ogText()}});
+const pressed=[null,null];let last3='';
+function closet(){const now=cat+' '+owner+' '+green.have+' '+save.own.length;if(now!=last3){last3=now;fill()}
+ hands.forEach((h,j)=>{const p=world(h.m.position),q=keys.find(k=>p.distanceTo(k.m.getWorldPosition(new T.Vector3()))<.13)||null;
+  if(q&&pressed[j]!=q)q.act();pressed[j]=q})}
+// computer: room code, name and color
+let myName='';try{myName=localStorage.getItem('yetiName')||''}catch(e){}
+function keep(){try{localStorage.setItem('yetiName',myName);localStorage.setItem('yetiLook',JSON.stringify(look));localStorage.setItem('yetiShop',JSON.stringify(save))}catch(e){}}
+if(!myName){myName='YETI'+Math.floor(1000+Math.random()*9000);keep()}
+function leave(){if(peer)peer.destroy();peer=null;joined=false;myId='';links.length=0;Object.keys(others).forEach(drop)}
+const desk=new T.Group();desk.position.set(2.6,0,31.4);desk.rotation.y=-Math.PI/2;scene.add(desk);
+const screen=text(1.2,.45);screen.position.set(0,.85,-.05);desk.add(screen);
+const myTag=text(.6,.12);me.add(myTag);
+let mode='NAME',typed='',drawn='';
+function refresh(){const now=[mode,typed,myName,status].join('|');if(now==drawn)return;drawn=now;
+ screen.write(mode=='COLOR'?'COLOR: press 0-9':mode+': '+(typed||(mode=='NAME'?myName:status))+(typed?' (ENTER)':''));myTag.write(myName)}
+const buttonsPC=[];
+function button(label,x,y,w){const c=document.createElement('canvas');c.width=Math.round(w*1000);c.height=110;const g=c.getContext('2d');g.fillStyle='#e8e8e4';g.fillRect(0,0,c.width,110);g.fillStyle='#14344f';g.font='bold '+(label.length>1?40:70)+'px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText(label,c.width/2,55);
+ const m=new T.Mesh(new T.PlaneGeometry(w,.11),new T.MeshBasicMaterial({map:new T.CanvasTexture(c)}));m.position.set(x,y,0);desk.add(m);buttonsPC.push({m,label})}
+['1234567890','QWERTYUIOP','ASDFGHJKL','ZXCVBNM'].forEach((row,i)=>[...row].forEach((k,j)=>button(k,(j-(row.length-1)/2)*.13,.55-i*.13,.11)));
+['ROOM','NAME','COLOR','DEL','ENTER'].forEach((k,j)=>button(k,(j-2)*.26,.03,.23));
+function press(k){
+ if(k=='ROOM'||k=='NAME'||k=='COLOR'){mode=k;typed=''}
+ else if(k=='DEL')typed=typed.slice(0,-1);
+ else if(k=='ENTER'){if(!typed)return;
+  if(mode=='NAME'){myName=typed;keep()}else if(mode=='ROOM'){leave();join(typed.toLowerCase())}typed=''}
+ else if(mode=='COLOR'){const n=+k;if(!(n>=0))return;if(!save.own.includes('2:'+n))save.own.push('2:'+n);look[2]=n;dress();keep()}
+ else if(typed.length<12)typed+=k}
+const last=[null,null];
+function pc(){hands.forEach((h,j)=>{const p=world(h.m.position),q=buttonsPC.find(b=>p.distanceTo(b.m.getWorldPosition(new T.Vector3()))<.075)||null;
+  if(q&&last[j]!=q)press(q.label);last[j]=q});
+ myTag.position.copy(mh.position).y+=.45;refresh()}
+// OG badge: its own stand in the mall
+box(.3,.3,'#a9713f',0,.15,36.5).scale.z=5;
+const ogShow=badge(scene,'OG','#ff9f1c');ogShow.position.set(0,.45,36.5);ogShow.rotation.y=Math.PI;
+const ogSign=text(.8,.16);ogSign.position.set(0,.8,36.5);ogSign.rotation.y=Math.PI;
+const myOG=badge(me,'OG','#ff9f1c');
+function ogText(){ogSign.write('OG badge: '+(!save.og?1000:save.ogOn?'WEARING':'WEAR'))}
+ogText();
+const ogHeld=[false,false];
+function ogShop(){hands.forEach((h,j)=>{const on=world(h.m.position).distanceTo(ogShow.position)<.25;
+  if(on&&!ogHeld[j]){if(save.og)save.ogOn=!save.ogOn;else if(save.coins>=1000){save.coins-=1000;save.og=save.ogOn=true}keep();ogText();tags()}
+  ogHeld[j]=on});
+ myOG.visible=!!(save.og&&save.ogOn);myOG.position.copy(mb.position);myOG.position.y-=.11;myOG.position.z+=.28}
+// a link can carry several secrets joined with &
+function secret(start){return location.hash.slice(1).split('&').find(p=>p.startsWith(start))||''}
+// leaderboard with MUTE and REPORT
+const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let uid=read('yetiId','');if(!uid){uid=Math.random().toString(36).slice(2);write('yetiId',uid)}
+let best=read('yetiBestVR',0);
+// to unban everyone again later, change yetiBanned2 to yetiBanned3 (in both places)
+const muted=new Set(read('yetiMuted',[])),banned=new Set(read('yetiBanned2',[]));
+// on the owner's headset, also un-hide the people who were banned (runs once)
+if(read('yetiBan','')&&!read('yetiUnhid2',false)){muted.clear();write('yetiMuted',[]);write('yetiUnhid2',true)}
+function kick(c){if(!c.open)return;c.send({kick:true});setTimeout(()=>c.close(),300)}
+function report(id){const o=others[id];if(!o)return;muted.add(o.uid);write('yetiMuted',[...muted]);
+ if(banKey){askBan(o.uid);say(o.name+' was banned')}else say(o.name+' reported and hidden for you')}
+// banning: only the owner's secret link can sign a ban, and the room checks the signature
+const PUB={kty:'EC',crv:'P-256',x:'QMyZRtMy6j46v4GDMpU-Ol51TyaijyYQoAPAEPRbrt4',y:'GGjnCDX-V15nBaWEE9hNLJuD6euzsydXLg7X_mTlB_U'},EC={name:'ECDSA',namedCurve:'P-256'},ALG={name:'ECDSA',hash:'SHA-256'};
+let banKey=null;
+const isHost=()=>!!peer&&String(peer.id).startsWith('yeditag-');
+const note2=id=>new TextEncoder().encode('ban:'+id+':'+(isHost()?peer.id:links[0]&&links[0].peer));
+async function askBan(target){try{const d={ban:target,sig:Array.from(new Uint8Array(await crypto.subtle.sign(ALG,banKey,note2(target))))};
+ isHost()?checkBan(d):links.forEach(c=>c.send(d))}catch(e){}}
+async function checkBan(d){try{const k=await crypto.subtle.importKey('jwk',PUB,EC,false,['verify']);
+ if(!await crypto.subtle.verify(ALG,k,new Uint8Array(d.sig),note2(d.ban)))return;
+ banned.add(d.ban);write('yetiBanned2',[...banned]);links.filter(c=>c.uid==d.ban).forEach(kick)}catch(e){}}
+async function unlockBan(){try{const h=secret('ban-').slice(4)||read('yetiBan','');if(!h)return;
+ banKey=await crypto.subtle.importKey('jwk',{...PUB,d:h},EC,false,['sign']);
+ // make sure it matches before saving it
+ const m=new TextEncoder().encode('test'),sig=await crypto.subtle.sign(ALG,banKey,m),pk=await crypto.subtle.importKey('jwk',PUB,EC,false,['verify']);
+ if(await crypto.subtle.verify(ALG,pk,sig,m))write('yetiBan',h);else banKey=null}catch(e){banKey=null}}
+const head1=text(1.1,.13);head1.position.set(2.1,1.02,27.1);head1.write('LEADERBOARD');
+function small(label){const m=text(.22,.11);m.write(label);return m}
+const rows=[0,1,2,3,4,5].map(i=>{const y=.87-i*.13,n=text(.65,.11),m=small('MUTE'),p=small('REPORT');
+ n.position.set(1.72,y,27.1);m.position.set(2.2,y,27.1);p.position.set(2.48,y,27.1);return{n,m,p,id:null,last:''}});
+const tapped=[null,null];
+function board(){const all=[{name:myName,score:best,id:null},...Object.keys(others).map(id=>({id,name:others[id].name,score:others[id].score||0}))].sort((a,b)=>b.score-a.score);
+ rows.forEach((w,i)=>{const q=all[i];w.id=q?q.id:null;const str=q?(i+1)+'. '+q.name+'  '+q.score+'s':'';if(str!=w.last){w.last=str;w.n.write(str)}
+  w.n.visible=!!q;w.m.visible=w.p.visible=!!(q&&q.id)});
+ hands.forEach((h,j)=>{const at=world(h.m.position);let hit=null,key='';
+  for(const w of rows)for(const b of['m','p'])if(w.id&&at.distanceTo(w[b].position)<.085){hit=w.id;key=b+w.id}
+  if(hit&&tapped[j]!=key){if(key[0]=='p')report(hit);else{const u=others[hit].uid;muted.has(u)?muted.delete(u):muted.add(u);write('yetiMuted',[...muted])}}
+  tapped[j]=key})}
+function scores(){if(wait<=0&&t>best+1){best=Math.floor(t);write('yetiBestVR',best)}
+ for(const id in others)others[id].g.visible=!muted.has(others[id].uid)}
+unlockBan();addEventListener('hashchange',unlockBan);
+// OWNER badge: only the #own- secret link can sign it, and every player checks the signature
+const OWNPUB={kty:'EC',crv:'P-256',x:'BgDWdYfnyUFRAMeAcPxwz2cEf-dfwTCkRtCChrl3apM',y:'6cQ9FJAsZlgF8kd0RQtekseoXd9eCFi_LYvLDi7XeDE'};
+let ownKey=null,ownSig=null,signedFor=null;
+const ownNote=id=>new TextEncoder().encode('owner:'+id);
+const myOwner=badge(me,'OWNER','#e5484d');myOwner.visible=false;
+async function checkOwner(id,sig){try{const k=await crypto.subtle.importKey('jwk',OWNPUB,EC,false,['verify']);
+ return await crypto.subtle.verify(ALG,k,new Uint8Array(sig),ownNote(id))}catch(e){return false}}
+async function unlockOwner(){try{const h=secret('own-').slice(4)||read('yetiOwn','');if(!h)return;
+ const k=await crypto.subtle.importKey('jwk',{...OWNPUB,d:h},EC,false,['sign']);
+ const sig=await crypto.subtle.sign(ALG,k,ownNote('test'));
+ if(!await checkOwner('test',sig))return;
+ ownKey=k;signedFor=null;write('yetiOwn',h)}catch(e){}}
+async function signOwner(){if(!ownKey||!myId||signedFor==myId)return;const id=signedFor=myId;ownSig=null;
+ const sig=Array.from(new Uint8Array(await crypto.subtle.sign(ALG,ownKey,ownNote(id))));if(id==myId)ownSig={id,sig}}
+function ownerBadges(){signOwner();myOwner.visible=!!ownKey;myOwner.position.copy(mb.position);myOwner.position.y+=.09;myOwner.position.z+=.28}
+unlockOwner();addEventListener('hashchange',unlockOwner);
+// green stick: anyone who opens the #greenstick link gets it
+const green=read('yetiGreen',{have:false,on:false});
+const greenStick=p=>{const g=stick(p);g.children[0].material.color.set('#2fbf4a');return g};
+hands.forEach(h=>{h.green=greenStick(h.m);h.green.rotation.x=-Math.PI/2;h.green.position.z=-.3;h.green.visible=false});
+const myGreen=greenStick(me);myGreen.visible=false;
+function unlockGreen(){if(secret('greenstick')!='greenstick')return;green.have=green.on=true;write('yetiGreen',green);last3=''}
+function greenUpdate(){if(green.on)holding=false;
+ hands.forEach(h=>h.green.visible=green.on&&!!h.src&&h.src.handedness=='right');
+ const j=hands.findIndex(h=>h.src&&h.src.handedness=='right');myGreen.visible=green.on;myGreen.position.copy(j==0?ml.position:mr.position)}
+unlockGreen();addEventListener('hashchange',unlockGreen);
 </script></body></html>
